@@ -1,0 +1,278 @@
+/*
+=============================================================
+Create Database and Schemas
+=============================================================
+Script Purpose:
+    This script creates a new database named 'DataWarehouseAnalytics' after checking if it already exists. 
+    If the database exists, it is dropped and recreated. Additionally, this script creates a schema called gold
+	
+WARNING:
+    Running this script will drop the entire 'DataWarehouseAnalytics' database if it exists. 
+    All data in the database will be permanently deleted. Proceed with caution 
+    and ensure you have proper backups before running this script.
+*/
+
+USE master;
+GO
+
+-- Drop and recreate the 'DataWarehouseAnalytics' database
+IF EXISTS (SELECT 1 FROM sys.databases WHERE name = 'DataWarehouseAnalytics')
+BEGIN
+    ALTER DATABASE DataWarehouseAnalytics SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE DataWarehouseAnalytics;
+END;
+GO
+
+-- Create the 'DataWarehouseAnalytics' database
+CREATE DATABASE DataWarehouseAnalytics;
+GO
+
+USE DataWarehouseAnalytics;
+GO
+
+-- Create Schemas
+
+CREATE SCHEMA gold;
+GO
+
+CREATE TABLE gold.dim_customers(
+	customer_key int,
+	customer_id int,
+	customer_number nvarchar(50),
+	first_name nvarchar(50),
+	last_name nvarchar(50),
+	country nvarchar(50),
+	marital_status nvarchar(50),
+	gender nvarchar(50),
+	birthdate date,
+	create_date date
+);
+GO
+
+CREATE TABLE gold.dim_products(
+	product_key int ,
+	product_id int ,
+	product_number nvarchar(50) ,
+	product_name nvarchar(50) ,
+	category_id nvarchar(50) ,
+	category nvarchar(50) ,
+	subcategory nvarchar(50) ,
+	maintenance nvarchar(50) ,
+	cost int,
+	product_line nvarchar(50),
+	start_date date 
+);
+GO
+
+CREATE TABLE gold.fact_sales(
+	order_number nvarchar(50),
+	product_key int,
+	customer_key int,
+	order_date date,
+	shipping_date date,
+	due_date date,
+	sales_amount int,
+	quantity tinyint,
+	price int 
+);
+GO
+
+TRUNCATE TABLE gold.dim_customers;
+GO
+
+BULK INSERT gold.dim_customers
+FROM 'C:\Users\PARTH\Downloads\sql-data-analytics-project\datasets\flat-files\dim_customers.csv'
+WITH (
+	FIRSTROW = 2,
+	FIELDTERMINATOR = ',',
+	TABLOCK
+);
+GO
+
+TRUNCATE TABLE gold.dim_products;
+GO
+
+BULK INSERT gold.dim_products
+FROM 'C:\Users\PARTH\Downloads\sql-data-analytics-project\datasets\flat-files\dim_products.csv'
+WITH (
+	FIRSTROW = 2,
+	FIELDTERMINATOR = ',',
+	TABLOCK
+);
+GO
+
+TRUNCATE TABLE gold.fact_sales;
+GO
+
+BULK INSERT gold.fact_sales
+FROM 'C:\Users\PARTH\Downloads\sql-data-analytics-project\datasets\flat-files\fact_sales.csv'
+WITH (
+	FIRSTROW = 2,
+	FIELDTERMINATOR = ',',
+	TABLOCK
+);
+GO
+
+-- Explore all objects in the database
+SELECT * FROM INFORMATION_SCHEMA.TABLES
+
+-- Explore all columns in the database
+SELECT * FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_NAME = 'dim_customers'
+
+-- Explore all countries our customers come from
+SELECT DISTINCT country FROM gold.dim_customers
+
+-- Explore all products categories 'The Major Divisions'
+SELECT DISTINCT category,subcategory,product_name
+FROM gold.dim_products ORDER BY 1,2,3
+
+-- Find the date of the first and last order
+SELECT MIN(order_date) AS first_order_date,
+MAX(order_date) AS last_order_date,
+DATEDIFF(MONTH,MIN(order_date),MAX(order_date))
+AS order_range_months
+FROM gold.fact_sales
+
+--Find the youngest and the oldest customer
+SELECT
+MIN(birthdate) AS oldest_birthday,
+DATEDIFF(YEAR,MIN(birthdate),GETDATE()) AS oldest_age,
+MAX(birthdate) AS youngest_birthday,
+DATEDIFF(YEAR,MIN(birthdate),GETDATE()) AS youngest_age
+FROM gold.dim_customers
+
+-- Find the total Sales
+SELECT SUM(sales_amount) AS total_sales 
+FROM gold.fact_sales
+
+-- Find how many items are sold
+SELECT SUM(quantity) AS total_quantity 
+FROM gold.fact_sales
+
+-- Find the average selling price
+SELECT AVG(price) AS avg_price 
+FROM gold.fact_sales
+
+-- Find the total no. of Orders
+SELECT COUNT(DISTINCT(order_number)) AS total_orders 
+FROM gold.fact_sales
+
+-- Find the total number of products
+SELECT COUNT(DISTINCT(product_name)) AS total_products
+FROM gold.dim_products
+
+--FIND THE TOTAL NUMBER OF CUSTOMERS
+SELECT COUNT(DISTINCT(customer_key)) AS total_customers
+FROM gold.dim_customers
+
+-- Find the total number of customers that has placed an order
+SELECT COUNT(DISTINCT(customer_key)) AS total_customers
+FROM gold.dim_customers
+
+--Find total customers by countries
+SELECT
+country,COUNT(customer_key) AS total_customers
+FROM gold.dim_customers
+GROUP BY country
+ORDER BY total_customers DESC
+
+-- Find the total customers by gender
+SELECT gender,COUNT(customer_key) AS total_customers
+FROM gold.dim_customers
+GROUP BY gender
+ORDER BY total_customers DESC
+
+--Find total products by category
+SELECT category,COUNT(product_key) AS Total_products
+FROM gold.dim_products GROUP BY category
+ORDER BY total_products DESC
+
+-- Find the average costs in each category
+SELECT category,AVG(cost) AS average_cost
+FROM gold.dim_products GROUP BY category
+ORDER BY average_cost DESC
+
+-- What is the total revenue generated for each category?
+SELECT 
+p.category,
+SUM(f.sales_amount) total_revenue
+FROM gold.fact_sales f
+LEFT JOIN gold.dim_products p
+ON p.product_key = f.product_key
+GROUP BY p.category
+ORDER BY total_revenue DESC
+
+-- What is the total revenue generated by each customer
+SELECT 
+c.customer_key,
+c.first_name,
+c.last_name,
+SUM(s.sales_amount) AS total_revenue
+FROM gold.fact_sales s
+LEFT JOIN gold.dim_customers c
+ON s.customer_key = c.customer_key
+GROUP BY 
+c.customer_key,
+c.first_name,
+c.last_name
+ORDER BY total_revenue DESC
+
+-- What is the distribution of sold items across countries
+SELECT 
+c.country,
+SUM(s.quantity) AS total_items_sold
+FROM gold.fact_sales s
+LEFT JOIN gold.dim_customers c
+ON s.customer_key = c.customer_key
+GROUP BY 
+c.country
+ORDER BY total_items_sold DESC
+
+-- Which 5 products generate the highest revenue?
+SELECT TOP 5
+p.subcategory,
+SUM(f.sales_amount) AS total_revenue
+FROM gold.fact_sales f
+LEFT JOIN gold.dim_products p
+ON p.product_key = f.product_key
+GROUP BY p.subcategory
+ORDER BY total_revenue DESC
+
+-- Which 5 products generate the lowest revenue?
+SELECT * 
+FROM (
+    SELECT 
+        p.product_name, 
+        SUM(f.sales_amount) AS total_revenue, 
+        ROW_NUMBER() OVER (ORDER BY SUM(f.sales_amount) DESC) AS rank_products 
+    FROM gold.fact_sales f 
+    LEFT JOIN gold.dim_products p 
+        ON p.product_key = f.product_key 
+    GROUP BY p.product_name
+) t 
+WHERE rank_products <= 5;
+
+-- Find the top 10 customers who have generated the highest revenue
+SELECT TOP 10
+p.subcategory,
+SUM(f.sales_amount) AS total_revenue
+FROM gold.fact_sales f
+LEFT JOIN gold.dim_products p
+ON p.product_key = f.product_key
+GROUP BY p.subcategory
+ORDER BY total_revenue DESC
+
+-- The customers with the fewest orders placed
+SELECT TOP 3
+c.customer_key,
+c.first_name,
+c.last_name,
+COUNT(DISTINCT order_number) AS total_orders
+FROM gold.fact_sales f
+LEFT JOIN gold.dim_customers c
+ON f.customer_key = c.customer_key
+GROUP BY c.customer_key,
+c.first_name,
+c.last_name
+ORDER BY total_orders DESC
