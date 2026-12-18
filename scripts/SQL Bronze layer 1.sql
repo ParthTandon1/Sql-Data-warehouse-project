@@ -105,6 +105,18 @@ CREATE TABLE bronze.erp_cust_az12 (
     gen NVARCHAR(50)
 );
 
+USE master;
+
+CREATE DATABASE DataWarehouse;
+
+USE DataWarehouse;
+
+CREATE SCHEMA bronze;
+
+CREATE SCHEMA silver;
+
+CREATE SCHEMA gold;
+
 END
 
 DROP PROCEDURE bronze.load_bronzw
